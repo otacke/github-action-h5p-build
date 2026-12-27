@@ -3,9 +3,11 @@ Builds an H5P content type library incl. checks.
 
 ## Features
 - Checks the validity of translation files
+  - File names without upper case letters
   - Valid JSON file structure
   - Translation matching semantics.json (via [H5P CLI](https://github.com/h5p/h5p-cli))
 - Lints if a `lint` script is defined in `package.json`
+- Runs tests if a `test` script is defined in `package.json`
 - Builds if a `build` script is defined in `package.json`
 - Allows to optionally set an action input `expected-unsafe-translations` that
   sets the number of expected unsafe translations, e.g. something like
@@ -13,8 +15,7 @@ Builds an H5P content type library incl. checks.
   CKEditor into using aligned positioning.
 
 ## Important note
-The H5P CLI tool is currently being rewritten completely. To prevent breaking
-changes, the version that's used is pinned. Also, checking for "unsafe
+The latest version of the H5P CLI tool is used. Checking for "unsafe
 translations" will not work perfectly due to the way the H5P CLI tool deals
 with output.
 

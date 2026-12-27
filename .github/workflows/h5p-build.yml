@@ -7,6 +7,9 @@ on:
         required: false
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,9 +25,9 @@ jobs:
 
       - name: Check translations with H5P-CLI
         shell: bash
+        env:
+          EXPECTED_UNSAFE_TRANSLATIONS: ${{ inputs.expected-unsafe-translations }}
         run: |
-          #!/bin/bash
-
           # Check for missing translation directory
           if [ ! -d "./language" ]; then
             echo "No language directory found"
@@ -45,6 +48,14 @@ jobs:
           # Remember current library name
           LIBRARY_DIR=$(pwd | rev | cut -d "/" -f1 | rev)
 
+          # Check file name.
+          check_file_name() {
+            if [[ "$BASENAME" == *[[:upper:]]* ]]; then
+              echo "Translation file name contains upper case letters"
+              (( ERROR_COUNT=ERROR_COUNT + 1 ))
+            fi
+          }
+
           # Check JSON validity.
           check_json_validity() {
             if ! json_pp < "$entry" &> /dev/null; then
@@ -56,13 +67,14 @@ jobs:
 
           # Check unsafe translations
           check_unsafe_translations() {
-            UNSAFE_TRANSLATIONS_COUNT=$(echo "$RESULT" | grep -c "^Unsafe translation$")
+            # grep exits with 1 if there is no match, which would end the step
+            UNSAFE_TRANSLATIONS_COUNT=$(echo "$RESULT" | grep -c "^Unsafe translation$" || true)
 
             if (( UNSAFE_TRANSLATIONS_COUNT == 0 )); then
               (( ERROR_COUNT=ERROR_COUNT + 1 ))
             else
               ISSUE_COUNT=$(echo "$RESULT" | wc -l)
-              (( ISSUE_COUNT=(ISSUE_COUNT - 1) / 2 ))
+              ISSUE_COUNT=$(( (ISSUE_COUNT - 1) / 2 ))
 
               if (( ISSUE_COUNT - EXPECTED_UNSAFE_TRANSLATIONS >= UNSAFE_TRANSLATIONS_COUNT )); then
                 (( ERROR_COUNT=ERROR_COUNT + 1 ))
@@ -78,6 +90,8 @@ jobs:
 
             echo -e "${COLOR_BLUE}Checking $BASENAME${COLOR_OFF}"
 
+            check_file_name
+
             check_json_validity
 
             cd ..
@@ -85,13 +99,11 @@ jobs:
             # Check translation validity
             LANGUAGE_CODE=$(basename "$entry" .json)
 
-            RESULT=$(npx h5p check-translations -diff "$LANGUAGE_CODE" "$LIBRARY_DIR")
+            # Count a crash of the CLI tool as an error, but keep checking the other files
+            RESULT=$(npx h5p check-translations -diff "$LANGUAGE_CODE" "$LIBRARY_DIR") || (( ERROR_COUNT=ERROR_COUNT + 1 ))
             echo "$RESULT"
 
             if (( $(echo "$RESULT" | grep -c "FAILED") != 0 )); then
-              # inputs.expected-unsafe-translations will be replaced by github action
-              EXPECTED_UNSAFE_TRANSLATIONS=${{ inputs.expected-unsafe-translations }}
-
               if [[ $EXPECTED_UNSAFE_TRANSLATIONS ]]; then
                 check_unsafe_translations
               else
@@ -110,29 +122,17 @@ jobs:
           fi
 
       - name: Install node modules from package.json
-        run: |
-          if [ -f "./package.json" ]
-          then
-            npm ci
-          fi
+        if: hashFiles('package.json') != ''
+        run: npm ci
 
       - name: Lint
-        run: |
-          if [ -f "./package.json" ]
-          then
-            npm run lint --if-present
-          fi
+        if: hashFiles('package.json') != ''
+        run: npm run lint --if-present
 
       - name: Test
-        run: |
-          if [ -f "./package.json" ]
-          then
-            npm run test --if-present
-          fi
+        if: hashFiles('package.json') != ''
+        run: npm run test --if-present
 
       - name: Build
-        run: |
-          if [ -f "./package.json" ]
-          then
-            npm run build --if-present
-          fi
+        if: hashFiles('package.json') != ''
+        run: npm run build --if-present
